@@ -1,0 +1,109 @@
+version: "3.9"
+
+# Arch A: Nginx (least_conn) → 3× async Uvicorn guardrail workers → mock_llm
+# Scale clients: docker compose -f docker-compose.arch-a.yml up --scale mock_client=N
+
+networks:
+  arch_a_net:
+    driver: bridge
+
+x-worker-common: &worker-common
+  build: ./backend/guardrail_worker
+  environment:
+    MOCK_LLM_URL: "http://mock_llm_a:9000"
+    LOG_FILE: "/results/arch_a/audit.jsonl"
+    OMP_NUM_THREADS: "1"
+    MKL_NUM_THREADS: "1"
+    TOKENIZERS_PARALLELISM: "false"
+  volumes:
+    - ./results:/results
+    - ./shared:/app/shared:ro
+  networks:
+    - arch_a_net
+  restart: "no"
+
+services:
+  nginx:
+    image: nginx:1.25-alpine
+    volumes:
+      - ./backend/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      guardrail_worker_1:
+        condition: service_healthy
+      guardrail_worker_2:
+        condition: service_healthy
+      guardrail_worker_3:
+        condition: service_healthy
+    networks:
+      - arch_a_net
+
+  guardrail_worker_1:
+    <<: *worker-common
+    environment:
+      WORKER_ID: "1"
+      MOCK_LLM_URL: "http://mock_llm_a:9000"
+      LOG_FILE: "/results/arch_a/audit.jsonl"
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      TOKENIZERS_PARALLELISM: "false"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  guardrail_worker_2:
+    <<: *worker-common
+    environment:
+      WORKER_ID: "2"
+      MOCK_LLM_URL: "http://mock_llm_a:9000"
+      LOG_FILE: "/results/arch_a/audit.jsonl"
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      TOKENIZERS_PARALLELISM: "false"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  guardrail_worker_3:
+    <<: *worker-common
+    environment:
+      WORKER_ID: "3"
+      MOCK_LLM_URL: "http://mock_llm_a:9000"
+      LOG_FILE: "/results/arch_a/audit.jsonl"
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      TOKENIZERS_PARALLELISM: "false"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  mock_llm_a:
+    build: ./backend/mock_llm
+    environment:
+      REQUIRE_JWT: "false"
+    networks:
+      - arch_a_net
+
+  mock_client:
+    build: ./endpoint/mock_client
+    environment:
+      TARGET_URL: "http://nginx:80/query"
+      NUM_QUERIES: "${NUM_QUERIES:-200}"
+      NODE_ID: "${NODE_ID:-client-001}"
+      RESULT_FILE: "/results/arch_a/${RUN_ID:-run}/arch_a_${NODE_ID:-client-001}.jsonl"
+    volumes:
+      - ./results:/results
+      - ./shared:/app/shared:ro
+    depends_on:
+      - nginx
+    networks:
+      - arch_a_net
+    restart: "no"

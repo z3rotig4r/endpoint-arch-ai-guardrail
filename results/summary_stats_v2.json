@@ -1,0 +1,56 @@
+{
+  "metadata": {
+    "experiment": "experiment_v2",
+    "arch_a": "Nginx(least_conn) + 3x Uvicorn async workers",
+    "arch_b": "N x user_node (cpus:1.0, local SLM + JWT signing)",
+    "queries_per_node": 200,
+    "repeats": 3,
+    "query_mix": "70% normal / 15% injection / 10% PII / 5% confidential",
+    "note_n100_b": "N=100 Arch B: 21-24/100 containers OOM-killed on 16-core/21GB host. P99 invalid. Excluded from comparison."
+  },
+  "latency_by_n": [
+    {
+      "n_clients": 10,
+      "arch_a": { "p50": 61.13, "p95": 205.34, "p99": 248.45, "mean": 81.76 },
+      "arch_b": { "p50": 54.61, "p95": 78.79,  "p99": 90.22,  "mean": 48.11 },
+      "p95_ratio_a_over_b": 2.61,
+      "b_valid": true
+    },
+    {
+      "n_clients": 50,
+      "arch_a": { "p50": 680.88, "p95": 956.99, "p99": 1092.10, "mean": 674.74 },
+      "arch_b": { "p50": 190.26, "p95": 339.20, "p99": 456.31,  "mean": 188.44 },
+      "p95_ratio_a_over_b": 2.82,
+      "b_valid": true,
+      "b_note": "Single-host CPU oversubscription (50 vCPU on 16 cores). B latency elevated vs true distributed."
+    },
+    {
+      "n_clients": 100,
+      "arch_a": { "p50": 1381.0, "p95": 1887.1, "p99": 2120.8, "mean": 1385.7 },
+      "arch_b": { "p50": 349.7,  "p95": 878.7,  "p99": null,    "mean": null },
+      "p95_ratio_a_over_b": 2.15,
+      "b_valid": false,
+      "b_note": "21-24/100 containers failed (OOM/resource exhaustion). P99 invalid (up to 188624ms). Excluded from RQ1 analysis."
+    }
+  ],
+  "p95_scaling": {
+    "arch_a": {
+      "N10":  205.34,
+      "N50":  956.99,
+      "N100": 1887.06,
+      "N10_to_N50_ratio":  4.66,
+      "N10_to_N100_ratio": 9.19
+    },
+    "arch_b_valid": {
+      "N10": 78.79,
+      "N50": 339.20,
+      "N10_to_N50_ratio": 4.31,
+      "note": "N=100 excluded (container failures)"
+    }
+  },
+  "block_rate": {
+    "arch_a": 0.225,
+    "arch_b": 0.225,
+    "note": "Identical — same GuardrailEngine used in both architectures"
+  }
+}

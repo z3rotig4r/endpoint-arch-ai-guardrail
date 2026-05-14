@@ -1,0 +1,40 @@
+version: "3.9"
+
+# Arch B: N× user_node (local SLM agent, cpus:1) → mock_llm (JWT required)
+# Scale nodes: docker compose -f docker-compose.arch-b.yml up --scale user_node=N
+
+networks:
+  arch_b_net:
+    driver: bridge
+
+services:
+  mock_llm_b:
+    build: ./backend/mock_llm
+    environment:
+      REQUIRE_JWT: "true"
+      JWT_SECRET: "${JWT_SECRET:-experiment-secret-key-2026}"
+    networks:
+      - arch_b_net
+
+  user_node:
+    build: ./endpoint/user_node
+    cpus: "1.0"          # simulate per-endpoint laptop CPU budget
+    environment:
+      TARGET_URL: "http://mock_llm_b:9000/query"
+      JWT_SECRET: "${JWT_SECRET:-experiment-secret-key-2026}"
+      NUM_QUERIES: "${NUM_QUERIES:-200}"
+      NODE_ID: "${NODE_ID:-node-001}"
+      RESULT_FILE: "/results/arch_b/${RUN_ID:-run}/arch_b_${NODE_ID:-node-001}.jsonl"
+      LOG_FILE: "/results/arch_b/${RUN_ID:-run}/audit_${NODE_ID:-node-001}.jsonl"
+      OS_USER: "${NODE_ID:-node-001}"
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      TOKENIZERS_PARALLELISM: "false"
+    volumes:
+      - ./results:/results
+      - ./shared:/app/shared:ro
+    depends_on:
+      - mock_llm_b
+    networks:
+      - arch_b_net
+    restart: "no"
